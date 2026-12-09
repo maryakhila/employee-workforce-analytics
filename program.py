@@ -10,7 +10,7 @@ from datetime import datetime
 # EMPLOYEE PRODUCTIVITY AND WORKFORCE ANALYTICS
 # --------------------------------------------------
 
-CSV_FILE = "employee_workforce.csv"
+CSV_FILE = "dataset.csv"
 LOG_FILE = "audit_log.txt"
 OUTPUT_DIR = "charts"
 
