@@ -22,10 +22,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install pandas numpy matplotlib
 
-      - name: Run employee analytics
+      - name: Run all analytics tasks
         run: |
-          python program.py
-          echo "6" | python program.py
+          printf '1\n2\n3\n4\n5\n6\n' | python program.py
 
       - name: Upload generated charts and audit log
         if: always()
