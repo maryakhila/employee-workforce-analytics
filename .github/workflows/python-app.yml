@@ -1,0 +1,38 @@
+
+name: Run Employee Workforce Analytics
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run-python:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install libraries
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy matplotlib
+
+      - name: Run employee analytics
+        run: |
+          python program.py
+          echo "6" | python program.py
+
+      - name: Upload generated charts and audit log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: employee-analytics-output
+          path: |
+            charts/
+            audit_log.txt
+          if-no-files-found: ignore
