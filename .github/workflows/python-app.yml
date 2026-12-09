@@ -1,5 +1,6 @@
 
-name: Run Employee Workforce Analytics
+ name: Install dependencies
+  run: pip install pandas numpy matplotlib reportlab
 
 on:
   workflow_dispatch:
