@@ -495,9 +495,9 @@ def create_pdf_report(df):
     story.append(Spacer(1, 25))
 
     add_text("Python Programming Mini Project")
-    add_text("Student Name: __________________________")
-    add_text("Register Number: _______________________")
-    add_text("College: _______________________________")
+    add_text("Student Name: MARY AKHILA")
+    add_text("Register Number: 325816-85438")
+    add_text("College: RIGA NORDIC UNIVERSITY")
 
     story.append(PageBreak())
 
