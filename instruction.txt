@@ -1,0 +1,26 @@
+ASSIGNED EXAMINATION SET: Employee Productivity and Workforce Analytics
+
+Dataset: employee_workforce.csv
+Required columns:
+employee_id, department, role, join_date, review_date, projects_completed,
+tasks_completed, hours_worked, quality_score, training_hours
+
+Available tasks:
+1. Workforce data audit
+2. Productivity indicators
+3. Department comparison
+4. Training and quality profile
+5. Department dashboard
+
+The dataset is synthetic and contains 1,200 records before cleaning. It intentionally includes
+some missing values, an exact duplicate, inconsistent category formatting, invalid dates,
+review dates before join dates, and invalid numeric values. The program must report and
+handle these issues. The original CSV must not be modified.
+
+Run:
+    python program.py
+
+The program reads this file, displays the task menu, performs the selected task, asks
+whether to append an operation record to log.txt, and then asks whether to continue.
+
+Charts are saved in the current folder when Task 5 is run.
