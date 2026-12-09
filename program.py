@@ -499,7 +499,6 @@ def create_pdf_report(df):
     add_text("Register Number: 325816-85438")
     add_text("College: RIGA NORDIC UNIVERSITY")
     add_text("Date: 09-12-2026")
-     add_text("Linkedln url: ")
 
     story.append(PageBreak())
 
