@@ -1,9 +1,11 @@
 
 import os
-import csv
 import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+
 from datetime import datetime
 
 # --------------------------------------------------
@@ -13,6 +15,7 @@ from datetime import datetime
 CSV_FILE = "dataset.csv"
 LOG_FILE = "audit_log.txt"
 OUTPUT_DIR = "charts"
+PDF_FILE = "report.pdf"
 
 REQUIRED_COLUMNS = [
     "employee_id",
@@ -28,8 +31,11 @@ REQUIRED_COLUMNS = [
 ]
 
 
+# --------------------------------------------------
+# AUDIT LOG
+# --------------------------------------------------
+
 def log_message(message):
-    """Save audit messages in a log file."""
     with open(LOG_FILE, "a", encoding="utf-8") as file:
         file.write(
             f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - "
@@ -37,8 +43,12 @@ def log_message(message):
         )
 
 
+# --------------------------------------------------
+# LOAD DATA
+# --------------------------------------------------
+
 def load_data():
-    """Load employee CSV data."""
+
     if not os.path.exists(CSV_FILE):
         print(f"Error: {CSV_FILE} not found.")
         return None
@@ -58,32 +68,37 @@ def load_data():
 
         print("\nData loaded successfully.")
         print("Original records:", len(df))
+
         return df
 
     except Exception as error:
         print("Error loading CSV:", error)
+        log_message(f"CSV loading error: {error}")
         return None
 
 
-def clean_data(df):
-    """Clean and validate employee data."""
-    df = df.copy()
+# --------------------------------------------------
+# DATA CLEANING
+# --------------------------------------------------
 
+def clean_data(df):
+
+    df = df.copy()
     original_count = len(df)
+
     log_message("Data cleaning started.")
 
-    # Remove exact duplicate rows
     duplicate_count = int(df.duplicated().sum())
     df = df.drop_duplicates().copy()
 
     print("\nExact duplicate rows removed:", duplicate_count)
-    log_message(f"Exact duplicate rows removed: {duplicate_count}")
+    log_message(f"Duplicate rows removed: {duplicate_count}")
 
     # Clean text columns
     for col in ["department", "role"]:
         df[col] = df[col].astype("string").str.strip()
 
-    # Standardize department names without changing IT to It
+    # Standardize departments
     department_mapping = {
         "it": "IT",
         "hr": "HR",
@@ -95,9 +110,11 @@ def clean_data(df):
         "information technology": "IT"
     }
 
-    df["department"] = df["department"].str.lower().map(
-        department_mapping
-    ).fillna(df["department"])
+    df["department"] = (
+        df["department"].str.lower()
+        .map(department_mapping)
+        .fillna(df["department"])
+    )
 
     # Convert dates
     df["join_date"] = pd.to_datetime(
@@ -111,17 +128,13 @@ def clean_data(df):
     invalid_join_dates = int(df["join_date"].isna().sum())
     invalid_review_dates = int(df["review_date"].isna().sum())
 
-    print("Missing or invalid join dates:", invalid_join_dates)
-    print("Missing or invalid review dates:", invalid_review_dates)
+    print("Invalid join dates:", invalid_join_dates)
+    print("Invalid review dates:", invalid_review_dates)
 
-    log_message(
-        f"Missing or invalid join dates: {invalid_join_dates}"
-    )
-    log_message(
-        f"Missing or invalid review dates: {invalid_review_dates}"
-    )
+    log_message(f"Invalid join dates: {invalid_join_dates}")
+    log_message(f"Invalid review dates: {invalid_review_dates}")
 
-    # Convert numeric columns
+    # Numeric columns
     numeric_columns = [
         "projects_completed",
         "tasks_completed",
@@ -133,23 +146,25 @@ def clean_data(df):
     for col in numeric_columns:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    # Identify invalid numeric values
+    # Count invalid values
     invalid_projects = int((df["projects_completed"] < 0).sum())
     invalid_tasks = int((df["tasks_completed"] < 0).sum())
     invalid_hours = int((df["hours_worked"] <= 0).sum())
+
     invalid_quality = int(
         (
             (df["quality_score"] < 0) |
             (df["quality_score"] > 100)
         ).sum()
     )
+
     invalid_training = int((df["training_hours"] < 0).sum())
 
     print("\nInvalid numeric values:")
     print("Negative projects:", invalid_projects)
     print("Negative tasks:", invalid_tasks)
     print("Zero or negative hours:", invalid_hours)
-    print("Quality outside 0-100:", invalid_quality)
+    print("Invalid quality scores:", invalid_quality)
     print("Negative training hours:", invalid_training)
 
     # Replace invalid values with NaN
@@ -165,7 +180,7 @@ def clean_data(df):
 
     df.loc[df["training_hours"] < 0, "training_hours"] = np.nan
 
-    # Remove records with impossible review dates
+    # Invalid date order
     invalid_date_order = (
         df["join_date"].notna() &
         df["review_date"].notna() &
@@ -175,19 +190,18 @@ def clean_data(df):
     date_order_count = int(invalid_date_order.sum())
 
     print("Review dates before join dates:", date_order_count)
-
-    log_message(
-        f"Review dates before join dates: {date_order_count}"
-    )
+    log_message(f"Review dates before join dates: {date_order_count}")
 
     df = df.loc[~invalid_date_order].copy()
 
-    # Fill missing numeric values using department median,
-    # then overall median if a department has no valid median.
+    # Fill numeric missing values using department median,
+    # then overall median.
     for col in numeric_columns:
-        department_medians = df.groupby("department")[col].transform(
-            "median"
-        )
+
+        department_medians = df.groupby(
+            "department"
+        )[col].transform("median")
+
         df[col] = df[col].fillna(department_medians)
         df[col] = df[col].fillna(df[col].median())
 
@@ -195,27 +209,27 @@ def clean_data(df):
     df["department"] = df["department"].fillna("Unknown")
     df["role"] = df["role"].fillna("Unknown")
 
-    # Missing dates are retained and reported, not invented.
     print("\nRecords before cleaning:", original_count)
     print("Records after cleaning:", len(df))
     print("Records removed:", original_count - len(df))
 
-    log_message(
-        f"Records before cleaning: {original_count}"
-    )
-    log_message(
-        f"Records after cleaning: {len(df)}"
-    )
+    log_message(f"Records before cleaning: {original_count}")
+    log_message(f"Records after cleaning: {len(df)}")
     log_message("Data cleaning completed.")
 
     return df
 
 
+# --------------------------------------------------
+# TASK 1: WORKFORCE AUDIT
+# --------------------------------------------------
+
 def workforce_audit(df):
-    """Task 1: Workforce audit."""
+
     print("\n========== WORKFORCE AUDIT ==========")
 
-    print("\nDataset shape:", df.shape)
+    print("\nDataset shape:")
+    print(df.shape)
 
     print("\nData types:")
     print(df.dtypes)
@@ -223,7 +237,8 @@ def workforce_audit(df):
     print("\nMissing values:")
     print(df.isnull().sum())
 
-    print("\nDuplicate rows:", df.duplicated().sum())
+    print("\nDuplicate rows:")
+    print(df.duplicated().sum())
 
     print("\nDepartment distribution:")
     print(df["department"].value_counts())
@@ -237,8 +252,12 @@ def workforce_audit(df):
     log_message("Workforce audit completed.")
 
 
+# --------------------------------------------------
+# TASK 2: PRODUCTIVITY INDICATORS
+# --------------------------------------------------
+
 def productivity_indicators(df):
-    """Task 2: Productivity indicators."""
+
     print("\n========== PRODUCTIVITY INDICATORS ==========")
 
     total_employees = len(df)
@@ -260,25 +279,23 @@ def productivity_indicators(df):
     )
 
     print("Total employees:", total_employees)
-    print("Total projects completed:", total_projects)
-    print("Total tasks completed:", total_tasks)
-    print("Total hours worked:", total_hours)
-    print("Average quality score:", round(avg_quality, 2))
-    print("Average training hours:", round(avg_training, 2))
-    print(
-        "Tasks completed per working hour:",
-        round(productivity_per_hour, 2)
-    )
-    print(
-        "Projects per employee:",
-        round(projects_per_employee, 2)
-    )
+    print("Total projects:", total_projects)
+    print("Total tasks:", total_tasks)
+    print("Total working hours:", total_hours)
+    print("Average quality:", round(avg_quality, 2))
+    print("Average training:", round(avg_training, 2))
+    print("Tasks per hour:", round(productivity_per_hour, 2))
+    print("Projects per employee:", round(projects_per_employee, 2))
 
     log_message("Productivity indicators calculated.")
 
 
+# --------------------------------------------------
+# TASK 3: DEPARTMENT COMPARISON
+# --------------------------------------------------
+
 def department_comparison(df):
-    """Task 3: Compare departments."""
+
     print("\n========== DEPARTMENT COMPARISON ==========")
 
     comparison = df.groupby("department").agg(
@@ -292,20 +309,24 @@ def department_comparison(df):
 
     print(comparison)
 
-    print("\nDepartment with highest average tasks:")
+    print("\nHighest average tasks:")
     print(comparison["average_tasks"].idxmax())
 
-    print("\nDepartment with highest average quality:")
+    print("\nHighest average quality:")
     print(comparison["average_quality"].idxmax())
 
-    print("\nDepartment with highest average projects:")
+    print("\nHighest average projects:")
     print(comparison["average_projects"].idxmax())
 
     log_message("Department comparison completed.")
 
 
+# --------------------------------------------------
+# TASK 4: TRAINING AND QUALITY PROFILE
+# --------------------------------------------------
+
 def training_quality_profile(df):
-    """Task 4: Training and quality profile."""
+
     print("\n========== TRAINING AND QUALITY PROFILE ==========")
 
     df = df.copy()
@@ -313,7 +334,11 @@ def training_quality_profile(df):
     df["training_group"] = pd.cut(
         df["training_hours"],
         bins=[-np.inf, 5, 15, np.inf],
-        labels=["Below 5 hours", "5 to below 15 hours", "15 hours or more"],
+        labels=[
+            "Below 5 hours",
+            "5 to below 15 hours",
+            "15 hours or more"
+        ],
         right=False
     )
 
@@ -332,29 +357,37 @@ def training_quality_profile(df):
         ["training_hours", "quality_score"]
     ].corr().iloc[0, 1]
 
-    print("\nCorrelation between training hours and quality:")
+    print("\nTraining and quality correlation:")
     print(round(correlation, 3))
 
     if pd.notna(correlation):
+
         if correlation > 0:
             print("Positive relationship observed.")
+
         elif correlation < 0:
             print("Negative relationship observed.")
+
         else:
             print("No linear relationship observed.")
+
     else:
         print("Correlation could not be calculated.")
 
     log_message("Training and quality profile completed.")
 
 
+# --------------------------------------------------
+# TASK 5: CREATE DASHBOARD
+# --------------------------------------------------
+
 def create_dashboard(df):
-    """Task 5: Create bar, line and scatter charts."""
+
     print("\n========== DASHBOARD ==========")
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    # BAR CHART: Average tasks by department
+    # Bar chart
     department_tasks = df.groupby(
         "department"
     )["tasks_completed"].mean()
@@ -369,7 +402,7 @@ def create_dashboard(df):
     plt.savefig(os.path.join(OUTPUT_DIR, "bar_chart.png"))
     plt.close()
 
-    # LINE CHART: Monthly employee review count
+    # Line chart
     monthly_reviews = (
         df.dropna(subset=["review_date"])
         .set_index("review_date")
@@ -386,7 +419,7 @@ def create_dashboard(df):
     plt.savefig(os.path.join(OUTPUT_DIR, "line_chart.png"))
     plt.close()
 
-    # SCATTER CHART: Training hours vs quality score
+    # Scatter chart
     plt.figure(figsize=(9, 5))
     plt.scatter(
         df["training_hours"],
@@ -401,15 +434,281 @@ def create_dashboard(df):
     plt.close()
 
     print("\nDashboard charts created in:", OUTPUT_DIR)
-    print("1. bar_chart.png")
-    print("2. line_chart.png")
-    print("3. scatter_chart.png")
 
     log_message("Dashboard charts created.")
 
 
+# --------------------------------------------------
+# AUTOMATIC PDF REPORT GENERATION
+# --------------------------------------------------
+
+def create_pdf_report(df):
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import (
+        SimpleDocTemplate,
+        Paragraph,
+        Spacer,
+        Image,
+        PageBreak,
+        Preformatted
+    )
+
+    styles = getSampleStyleSheet()
+
+    styles.add(ParagraphStyle(
+        name="CodeStyle",
+        fontName="Courier",
+        fontSize=5.5,
+        leading=7
+    ))
+
+    doc = SimpleDocTemplate(
+        PDF_FILE,
+        pagesize=A4,
+        rightMargin=40,
+        leftMargin=40,
+        topMargin=40,
+        bottomMargin=40
+    )
+
+    story = []
+
+    def add_heading(text):
+        story.append(Paragraph(text, styles["Heading1"]))
+        story.append(Spacer(1, 10))
+
+    def add_text(text):
+        story.append(Paragraph(str(text), styles["BodyText"]))
+        story.append(Spacer(1, 8))
+
+    # Title page
+    story.append(Spacer(1, 70))
+
+    story.append(Paragraph(
+        "EMPLOYEE PRODUCTIVITY AND WORKFORCE ANALYTICS",
+        styles["Title"]
+    ))
+
+    story.append(Spacer(1, 25))
+
+    add_text("Python Programming Mini Project")
+    add_text("Student Name: __________________________")
+    add_text("Register Number: _______________________")
+    add_text("College: _______________________________")
+
+    story.append(PageBreak())
+
+    # Introduction
+    add_heading("1. Introduction")
+
+    add_text(
+        "This project uses Python to analyse employee productivity "
+        "and workforce performance. It examines employee activities, "
+        "projects, tasks, working hours, training and quality scores."
+    )
+
+    # Objectives
+    add_heading("2. Objectives")
+
+    add_text(
+        "The main objectives are to clean employee data, calculate "
+        "productivity indicators, compare departments, study training "
+        "and quality relationships, and generate visual reports."
+    )
+
+    # Dataset
+    add_heading("3. Dataset Description")
+
+    add_text(f"Total cleaned records: {len(df)}")
+
+    add_text(
+        "Dataset columns: " +
+        ", ".join(df.columns.astype(str))
+    )
+
+    add_text(
+        "Departments: " +
+        ", ".join(df["department"].dropna().astype(str).unique())
+    )
+
+    # Cleaning
+    add_heading("4. Data Cleaning")
+
+    add_text(
+        "The program removes exact duplicate records, converts date "
+        "columns, validates numeric values, identifies invalid dates "
+        "and handles missing numeric values using department and "
+        "overall median values."
+    )
+
+    # Productivity
+    add_heading("5. Productivity Analysis")
+
+    add_text(
+        f"Total employees: {len(df)}"
+    )
+
+    add_text(
+        f"Total projects: {df['projects_completed'].sum():,.0f}"
+    )
+
+    add_text(
+        f"Total tasks: {df['tasks_completed'].sum():,.0f}"
+    )
+
+    add_text(
+        f"Total working hours: {df['hours_worked'].sum():,.2f}"
+    )
+
+    add_text(
+        f"Average quality score: {df['quality_score'].mean():.2f}"
+    )
+
+    add_text(
+        f"Average training hours: {df['training_hours'].mean():.2f}"
+    )
+
+    # Department comparison
+    add_heading("6. Department Comparison")
+
+    comparison = df.groupby("department").agg(
+        employees=("employee_id", "count"),
+        average_tasks=("tasks_completed", "mean"),
+        average_projects=("projects_completed", "mean"),
+        average_quality=("quality_score", "mean")
+    ).round(2)
+
+    for department, row in comparison.iterrows():
+
+        add_text(
+            f"{department}: Employees = {row['employees']}, "
+            f"Average tasks = {row['average_tasks']}, "
+            f"Average projects = {row['average_projects']}, "
+            f"Average quality = {row['average_quality']}"
+        )
+
+    # Training
+    add_heading("7. Training and Quality Analysis")
+
+    correlation = df[
+        ["training_hours", "quality_score"]
+    ].corr().iloc[0, 1]
+
+    add_text(
+        f"Correlation between training hours and quality: "
+        f"{correlation:.3f}"
+    )
+
+    # Charts
+    add_heading("8. Data Visualisation")
+
+    chart_files = [
+        ("charts/bar_chart.png", "Figure 1: Average Tasks by Department"),
+        ("charts/line_chart.png", "Figure 2: Monthly Employee Review Count"),
+        ("charts/scatter_chart.png", "Figure 3: Training Hours vs Quality Score")
+    ]
+
+    for chart_file, caption in chart_files:
+
+        if os.path.exists(chart_file):
+
+            story.append(Paragraph(caption, styles["Heading3"]))
+
+            story.append(Image(
+                chart_file,
+                width=6.0 * inch,
+                height=3.5 * inch,
+                kind="proportional"
+            ))
+
+            story.append(Spacer(1, 15))
+
+    # Audit log
+    add_heading("9. Data Cleaning Audit Log")
+
+    if os.path.exists(LOG_FILE):
+
+        with open(LOG_FILE, "r", encoding="utf-8") as file:
+            log_content = file.read()
+
+        if log_content:
+            story.append(Preformatted(
+                log_content,
+                styles["CodeStyle"]
+            ))
+        else:
+            add_text("Audit log is empty.")
+
+    else:
+        add_text("Audit log file was not found.")
+
+    # Findings
+    add_heading("10. Findings")
+
+    add_text(
+        "The analysis provides an overview of employee productivity, "
+        "department performance, training hours and quality scores. "
+        "The charts help identify differences across departments and "
+        "visualise the relationship between training and quality."
+    )
+
+    # Conclusion
+    add_heading("11. Conclusion")
+
+    add_text(
+        "This project demonstrates how Python can be used for data "
+        "cleaning, workforce analysis, productivity measurement and "
+        "data visualisation. It combines data analysis with practical "
+        "programming concepts."
+    )
+
+    # Future enhancements
+    add_heading("12. Future Enhancements")
+
+    add_text(
+        "Future improvements may include interactive dashboards, "
+        "larger datasets, automated reporting and additional "
+        "employee performance indicators."
+    )
+
+    # Source code appendix
+    add_heading("13. Appendix - Complete Python Source Code")
+
+    try:
+
+        with open(__file__, "r", encoding="utf-8") as source:
+            code_lines = source.read().splitlines()
+
+        for start in range(0, len(code_lines), 55):
+
+            code_part = "\n".join(code_lines[start:start + 55])
+
+            story.append(Preformatted(
+                code_part,
+                styles["CodeStyle"]
+            ))
+
+            story.append(Spacer(1, 12))
+
+    except Exception as error:
+        add_text(f"Could not include source code: {error}")
+
+    doc.build(story)
+
+    print("\nPDF report created successfully:", PDF_FILE)
+
+    log_message("PDF report created successfully.")
+
+
+# --------------------------------------------------
+# MAIN MENU
+# --------------------------------------------------
+
 def main():
-    """Main menu."""
+
     df = load_data()
 
     if df is None:
@@ -418,10 +717,12 @@ def main():
     cleaned_df = clean_data(df)
 
     while True:
+
         print("\n====================================")
         print(" EMPLOYEE PRODUCTIVITY AND WORKFORCE")
         print("              ANALYTICS")
         print("====================================")
+
         print("1. Workforce Audit")
         print("2. Productivity Indicators")
         print("3. Department Comparison")
@@ -432,28 +733,58 @@ def main():
         choice = input("\nEnter your choice (1-6): ").strip()
 
         if choice == "1":
+
             workforce_audit(cleaned_df)
 
         elif choice == "2":
+
             productivity_indicators(cleaned_df)
 
         elif choice == "3":
+
             department_comparison(cleaned_df)
 
         elif choice == "4":
+
             training_quality_profile(cleaned_df)
 
         elif choice == "5":
+
             create_dashboard(cleaned_df)
 
         elif choice == "6":
-            print("\nThank you for using the analytics program.")
+
+            print("\nGenerating final report...")
+
+            # Ensure charts exist before PDF creation
+            chart_files = [
+                "bar_chart.png",
+                "line_chart.png",
+                "scatter_chart.png"
+            ]
+
+            if not all(
+                os.path.exists(os.path.join(OUTPUT_DIR, chart))
+                for chart in chart_files
+            ):
+                create_dashboard(cleaned_df)
+
+            create_pdf_report(cleaned_df)
+
             log_message("Program exited.")
+
+            print("\nThank you for using the program.")
+
             break
 
         else:
-            print("Invalid choice. Please enter a number from 1 to 6.")
 
+            print("Invalid choice. Enter a number from 1 to 6.")
+
+
+# --------------------------------------------------
+# RUN PROGRAM
+# --------------------------------------------------
 
 if __name__ == "__main__":
     main()
